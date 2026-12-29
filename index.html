@@ -3555,6 +3555,7 @@
       answered: false,
       soundEnabled: true,
     };
+    window.__tyState = state;
 
     const SUBJECTS = [
       { id: 'Mathematics', label: 'Mathematics', icon: '∑' },
@@ -5252,6 +5253,106 @@ VERIFIED|ПРОВЕРЕНО|TASDIQLANGAN`.split('\n').forEach(l => { const [en, 
   window.showView = id => { goView(id); refresh(); };
   new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   refresh();
+})();
+</script>
+
+<script>
+/* Bottom navigation, persistent mistakes/history, explanations and topic revision */
+(() => {
+  const $ = id => document.getElementById(id);
+  const tr = (en, ru, uz) => ({ru,uz}[document.documentElement.lang] || en);
+  const read = (key, fallback=[]) => { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (_) { return fallback; } };
+  const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} };
+  let allMistakes = read('ty-mistakes'), history = read('ty-history');
+  let selectedMistake = null;
+
+  const nav = document.createElement('nav');
+  nav.id='bottom-study-nav';
+  nav.innerHTML = `
+    <button data-page="home">⌂ <span>${tr('Home page','Главная','Bosh sahifa')}</span></button>
+    <button data-page="mistakes">✎ <span>${tr('My mistakes','Мои ошибки','Xatolarim')}</span><b id="mistake-count"></b></button>
+    <button data-page="history">◷ <span>${tr('My history','Моя история','Tarixim')}</span></button>`;
+  document.body.append(nav);
+  const style=document.createElement('style');
+  style.textContent=`
+    #bottom-study-nav{position:fixed;z-index:60;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:8px;padding:9px 12px calc(9px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);border-top:1px solid #e2e8f0;backdrop-filter:blur(12px)}
+    #bottom-study-nav button{min-width:0;flex:1;max-width:210px;border:1px solid #e2e8f0;border-radius:13px;padding:9px 7px;color:#334155;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+    #bottom-study-nav button:active{transform:scale(.98)} #bottom-study-nav b{background:#ef4444;color:white;border-radius:99px;padding:1px 6px}
+    body{padding-bottom:76px!important}
+    #study-panel{position:fixed;z-index:55;inset:0 0 68px;background:#f8fafc;overflow:auto;padding:24px 16px}
+    #study-panel .study-wrap{max-width:760px;margin:0 auto}
+    #study-panel .study-card{background:white;border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin:12px 0;color:#0f172a}
+    #study-panel button.action{background:#4f46e5;color:white;border-radius:10px;padding:9px 14px;font-weight:700;margin:8px 8px 0 0}
+    #study-panel button.secondary{background:#e2e8f0;color:#1e293b;border-radius:10px;padding:9px 14px;font-weight:700;margin:8px 8px 0 0}
+    @media(prefers-color-scheme:dark){#bottom-study-nav{background:rgba(15,23,42,.97);border-color:#334155}#bottom-study-nav button{color:#e2e8f0;border-color:#475569}#study-panel{background:#0f172a}#study-panel .study-card{background:#1e293b;border-color:#475569;color:#f8fafc}#study-panel button.secondary{background:#334155;color:#f8fafc}}
+  `;
+  document.head.append(style);
+  const panel=document.createElement('section'); panel.id='study-panel'; panel.className='hidden';
+  document.body.append(panel);
+
+  function count(){ $('mistake-count').textContent=allMistakes.length || ''; }
+  function home(){ panel.classList.add('hidden'); const landing=$('view-landing'); if(landing){ window.showView ? window.showView('view-landing') : null; } }
+  function heading(title, subtitle=''){panel.classList.remove('hidden');panel.innerHTML=`<div class="study-wrap"><h1 style="font-size:27px;font-weight:800;margin-bottom:5px">${title}</h1><p style="color:#64748b;margin-bottom:18px">${subtitle}</p><div id="study-content"></div><button class="secondary" id="study-home">${tr('Home page','Главная','Bosh sahifa')}</button></div>`; $('study-home').onclick=home;}
+  function showMistakes(){
+    heading(tr('My mistakes','Мои ошибки','Xatolarim'),tr('Review incorrect answers and learn why.','Повторите ошибки и узнайте почему.','Xatolarni ko‘rib chiqing va sababini o‘rganing.'));
+    const host=$('study-content');
+    if(!allMistakes.length){host.innerHTML=`<div class="study-card">${tr('No mistakes saved yet. Complete a quiz to see your mistakes here.','Пока ошибок нет. Пройдите тест.','Hozircha xatolar yo‘q. Testni yakunlang.')}</div>`;return;}
+    allMistakes.slice().reverse().forEach((m,idx)=>{
+      const card=document.createElement('article');card.className='study-card';
+      const q=document.createElement('h3');q.style.fontWeight='800';q.textContent=m.question;card.append(q);
+      const wrong=document.createElement('p');wrong.style.color='#e11d48';wrong.textContent=tr('Your answer: ','Ваш ответ: ','Sizning javobingiz: ')+(m.chosenText||'—');card.append(wrong);
+      const discuss=document.createElement('button');discuss.className='action';discuss.textContent=tr('Discuss','Объяснить','Muhokama qilish');
+      discuss.onclick=()=>{const explanation=document.createElement('div');explanation.style.marginTop='12px';explanation.innerHTML='';const a=document.createElement('p');a.style.color='#059669';a.style.fontWeight='800';a.textContent=tr('Correct answer: ','Правильный ответ: ','To‘g‘ri javob: ')+m.correctText;const why=document.createElement('p');why.style.marginTop='6px';why.textContent=m.explanation||tr('Review the concept and try again.','Повторите тему и попробуйте снова.','Mavzuni takrorlab, yana urinib ko‘ring.');explanation.append(a,why);
+        const revise=document.createElement('button');revise.className='action';revise.textContent=tr('Revise this topic','Повторить тему','Mavzuni takrorlash');revise.onclick=()=>reviseTopic(m.topic,m.questions||[]);
+        const skip=document.createElement('button');skip.className='secondary';skip.textContent=tr('Skip','Пропустить','O‘tkazib yuborish');skip.onclick=home;explanation.append(revise,skip);card.append(explanation);discuss.disabled=true;};
+      card.append(discuss);host.append(card);
+    });
+  }
+  function showHistory(){
+    heading(tr('My history','Моя история','Tarixim'),tr('Your completed quizzes on this device.','Ваши завершённые тесты на этом устройстве.','Ushbu qurilmada yakunlangan testlaringiz.'));
+    const host=$('study-content');
+    if(!history.length){host.innerHTML=`<div class="study-card">${tr('No quiz history yet.','История тестов пока пуста.','Testlar tarixi hozircha bo‘sh.')}</div>`;return;}
+    history.slice().reverse().forEach(h=>{const c=document.createElement('div');c.className='study-card';const t=document.createElement('b');t.textContent=h.label||'Quiz';const p=document.createElement('p');p.textContent=`${h.score}/${h.total} · ${h.date}`;c.append(t,p);host.append(c);});
+  }
+  function reviseTopic(topic, pool){
+    let qs=(pool||[]).filter(q=>q[0]===topic);
+    if(!qs.length) qs=(window.__lastQuizQuestions||[]).filter(q=>q[0]===topic);
+    if(!qs.length){heading(tr('Revise this topic','Повторить тему','Mavzuni takrorlash'));$('study-content').textContent=tr('No extra questions for this topic are available in this quiz.','В этом тесте нет дополнительных вопросов по теме.','Bu testda ushbu mavzu bo‘yicha qo‘shimcha savollar yo‘q.');return;}
+    let i=0,score=0;
+    function draw(){heading(tr('Revise: ','Повторение: ','Takrorlash: ')+topic,`${i+1}/${qs.length}`);
+      const q=qs[i],host=$('study-content');const card=document.createElement('div');card.className='study-card';
+      const title=document.createElement('h3');title.style.fontWeight='800';title.textContent=q[1];card.append(title);
+      q[2].forEach((opt,n)=>{const b=document.createElement('button');b.className='secondary';b.style.display='block';b.style.width='100%';b.style.textAlign='left';b.textContent=opt;b.onclick=()=>{[...card.querySelectorAll('button')].forEach(x=>x.disabled=true);const feedback=document.createElement('p');feedback.style.marginTop='12px';feedback.style.fontWeight='700';const correct=n===q[3];if(correct)score++;feedback.textContent=(correct?tr('Correct! ','Правильно! ','To‘g‘ri! '):tr('Not quite. Correct answer: ','Неверно. Правильный ответ: ','Noto‘g‘ri. To‘g‘ri javob: '))+q[2][q[3]]+' — '+(q[4]||'');card.append(feedback);const next=document.createElement('button');next.className='action';next.textContent=i===qs.length-1?tr('Finish revision','Завершить','Yakunlash'):tr('Next question','Следующий вопрос','Keyingi savol');next.onclick=()=>{if(i<qs.length-1){i++;draw();}else{heading(tr('Revision complete','Повторение завершено','Takrorlash tugadi'),`${score}/${qs.length}`);$('study-content').textContent=tr('Well done! You completed this topic revision.','Отлично! Вы повторили эту тему.','Barakalla! Mavzuni takrorladingiz.');}};card.append(next);};card.append(b);});host.append(card);
+    } draw();
+  }
+
+  nav.addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(!b)return;if(b.dataset.page==='home')home();if(b.dataset.page==='mistakes')showMistakes();if(b.dataset.page==='history')showHistory();});
+  // Hook into the existing answer wrapper so the selected wrong answer is saved.
+  const oldSelect=window.selectAnswer;
+  if(oldSelect) window.selectAnswer=function(index){
+    const q=window.__lastQuizQuestions?.[window.__lastQuizIndex] || (window.quizState?.questions||[])[window.quizState?.currentIndex];
+    const current=window.__tyState?.questions?.[window.state.currentIndex];
+    const question=current||q;
+    if(question && !window.__answerCaptured){
+      const options=question[2]||[];
+      if(index!==question[3]){
+        const entry={topic:question[0],question:question[1],options,chosen:index,chosenText:options[index],correct:question[3],correctText:options[question[3]],explanation:question[4],date:new Date().toLocaleDateString(),questions:(window.__tyState?.questions||window.__lastQuizQuestions||[]).filter(x=>x[0]===question[0])};
+        allMistakes.push(entry);write('ty-mistakes',allMistakes);count();
+      }
+    }
+    return oldSelect(index);
+  };
+  // Core state is a top-level lexical binding; capture via a lightweight quiz observer.
+  const originalBegin=window.beginQuiz;
+  if(originalBegin) window.beginQuiz=function(...args){window.__lastQuizQuestions=(window.__tyState?.questions||[]).slice();return originalBegin.apply(this,args);};
+  const originalResults=window.showResults;
+  if(originalResults) window.showResults=function(...args){
+    const total=window.__tyState?.questions?.length||Number($('q-total')?.textContent)||10;
+    const score=window.__tyState?.score||Number($('q-score')?.textContent)||0;
+    history.push({label:$('quiz-badge')?.textContent||tr('Quiz','Тест','Test'),score,total,date:new Date().toLocaleString()});write('ty-history',history);
+    return originalResults.apply(this,args);
+  };
+  count();
 })();
 </script>
 </body>
