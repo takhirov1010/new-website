@@ -5212,14 +5212,15 @@ VERIFIED|ПРОВЕРЕНО|TASDIQLANGAN`.split('\n').forEach(l => { const [en, 
     b.type = 'button';
     b.className = 'block mx-auto my-4 px-6 py-3 rounded-xl bg-brand-600 text-white font-bold';
     b.onclick = () => show(current(view));
-    $(view).append(b);
+    if (view === 'view-landing') $(view).querySelector('.grid').before(b);
+    else $(view).append(b);
     return [view, b];
   });
   function refresh() {
     buttons.forEach(([view, b]) => {
       b.textContent = '🏅 ' + tr('My certificates', 'Мои сертификаты', 'Sertifikatlarim');
       const who = current(view);
-      b.style.display = who && mine(who).length ? '' : 'none';
+      b.style.display = view === 'view-landing' || (who && mine(who).length) ? '' : 'none';
     });
   }
 
@@ -5230,6 +5231,7 @@ VERIFIED|ПРОВЕРЕНО|TASDIQLANGAN`.split('\n').forEach(l => { const [en, 
     const cls = 'w-full text-left px-4 py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-semibold';
     box.textContent = '';
     add('h2', tr('My certificates', 'Мои сертификаты', 'Sertifikatlarim'), 'text-xl font-bold');
+    if (!mine(who).length) add('p', tr('No certificates yet. Finish a quiz to get one.', 'Сертификатов пока нет. Пройдите тест, чтобы получить.', 'Hali sertifikat yo‘q. Olish uchun testni yakunlang.'), '');
     mine(who).forEach(c => {
       const name = c.role === 'student' ? `Grade ${c.item} Student` : c.item;
       const b = add('button', '', cls);
