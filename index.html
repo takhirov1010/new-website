@@ -4863,7 +4863,7 @@ VERIFIED|ПРОВЕРЕНО|TASDIQLANGAN`.split('\n').forEach(l => { const [en, 
       document.documentElement.lang = l;
       translate(document.body);
       jobTitle.textContent = tr('Jobs', 'Профессии', 'Kasblar');
-      jobNames.forEach((el, i) => el.textContent = JOBS[i].name[LANGS.indexOf(lang)]);
+      jobNames.forEach((el, i) => el.textContent = JOBS[i].name[({ en: 0, ru: 1, uz: 2 })[lang] ?? 0]);
     }
 
     /* Jobs. Each entry: question|right answer|wrong|wrong|explanation */
@@ -4976,7 +4976,15 @@ VERIFIED|ПРОВЕРЕНО|TASDIQLANGAN`.split('\n').forEach(l => { const [en, 
       box.append(btn(tr('Start Job Quiz', 'Начать тест по профессии', 'Kasb testini boshlash'), () => {
         const [first, last] = inputs.map(e => e.value.trim());
         if (!first || !last) return showToast(tr('Enter your first name and surname.', 'Введите имя и фамилию.', 'Ism va familiyangizni kiriting.'), 'error');
-        const bank = job.q.map(v => { const [q, a, b, c, why] = v[LANGS.indexOf(lang)].split('|'); return [job.name[LANGS.indexOf(lang)], q, [a, b, c], 0, why]; });
+        // Use explicit language keys rather than relying on array indexes.
+        // Job question translations are stored in the order EN, RU, UZ.
+        const languageIndex = ({ en: 0, ru: 1, uz: 2 })[lang] ?? 0;
+        const bank = job.q.map(v => {
+          const translated = v[languageIndex] || v[0];
+          const [q, a, b, c, why] = translated.split('|');
+          const translatedJobName = ({ en: job.name[0], ru: job.name[1], uz: job.name[2] })[lang] || job.name[0];
+          return [translatedJobName, q, [a, b, c], 0, why];
+        });
         Object.assign(state, { role: 'job', job: job.id, subject: null, firstName: first, lastName: last, questions: shuffleQuiz(bank) });
         close(); beginQuiz(job.icon + ' ' + job.name[LANGS.indexOf(lang)]);
       }));
